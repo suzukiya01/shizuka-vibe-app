@@ -17,6 +17,10 @@ final class VibeEngine: ObservableObject {
     var intensity: Float = 1.0
     var maxPulses: Int = 0
     var lockSound: Int = 4095
+    // だんだん短くする（加速）設定
+    var accel: Bool = UserDefaults.standard.bool(forKey: "accel")
+    var accelStep: Double = UserDefaults.standard.object(forKey: "accelStep") as? Double ?? 0.5
+    var minInterval: Double = UserDefaults.standard.object(forKey: "minInterval") as? Double ?? 0.5
 
     private var audioEngine: AVAudioEngine?
     private var countdown: DispatchSourceTimer?
@@ -24,6 +28,7 @@ final class VibeEngine: ObservableObject {
     private var endDate = Date()
     private var haptics: CHHapticEngine?
     private var pulsesLeft = 0
+    private var currentInterval: Double = 1.0
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -158,18 +163,29 @@ final class VibeEngine: ObservableObject {
         let active = UIApplication.shared.applicationState == .active
         addLog("時間です（\(active ? "画面表示中" : "裏・ロック中")）")
         pulsesLeft = maxPulses
+        currentInterval = interval
         let p = DispatchSource.makeTimerSource(queue: .main)
-        p.schedule(deadline: .now(), repeating: interval)
         p.setEventHandler { [weak self] in
-            self?.pulse()
+            self?.step()
         }
+        p.schedule(deadline: .now())
         p.resume()
         pulser = p
     }
 
+    // 1回震えて、次の振動を予約する（加速ありなら間隔を縮める）
+    private func step() {
+        pulse()
+        guard phase == .firing, let p = pulser else { return }
+        if accel {
+            currentInterval = max(minInterval, currentInterval - accelStep)
+        }
+        p.schedule(deadline: .now() + currentInterval)
+    }
+
     private func pulse() {
         if UIApplication.shared.applicationState == .active && haptics != nil {
-            playStrength(duration: min(interval * 0.8, 2.0))
+            playStrength(duration: min(currentInterval * 0.8, 2.0))
         } else {
             systemPulse()
         }
