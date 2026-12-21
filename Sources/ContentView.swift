@@ -12,8 +12,10 @@ struct ContentView: View {
     @AppStorage("repeatSec") private var repeatSec = 0
     @AppStorage("repeatPulses") private var repeatPulses = 2
     @AppStorage("repeatLevel") private var repeatLevel = 1519
+    @AppStorage("warn5") private var warn5 = false
+    @AppStorage("warn1") private var warn1 = false
 
-    private let secOptions = [10, 30, 60, 300, 600]
+    private let secOptions = [10, 30, 60, 180, 300, 600, 900, 1800, 3600]
     private let countOptions = [0, 5, 10, 30]
     private let lockOptions: [(Int, String)] = [(4095, "強（通常の振動）"), (1521, "中（トントントン）"), (1520, "弱（ポン）"), (1519, "最弱（コツ）")]
 
@@ -95,6 +97,8 @@ struct ContentView: View {
                                 Text(label(s)).tag(s)
                             }
                         }
+                        Toggle("残り5分で予告（1回）", isOn: $warn5)
+                        Toggle("残り1分で予告（2回）", isOn: $warn1)
                     }
                     Section("振動") {
                         VStack(alignment: .leading) {
@@ -136,7 +140,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("しずか時計 試作")
+            .navigationTitle("タイマー")
         }
     }
 
@@ -174,12 +178,14 @@ struct ContentView: View {
             vibe.lockSound = repeatLevel
             vibe.intensity = levelIntensity(repeatLevel)
             vibe.repeatEvery = repeatTotal
+            vibe.warnAt = []
         } else {
             vibe.interval = interval
             vibe.intensity = Float(intensity)
             vibe.maxPulses = count
             vibe.lockSound = lockSound
             vibe.repeatEvery = 0
+            vibe.warnAt = (warn5 ? [300] : []) + (warn1 ? [60] : [])
         }
     }
 
