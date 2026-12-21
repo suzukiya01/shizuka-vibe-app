@@ -14,6 +14,8 @@ final class VibeEngine: ObservableObject {
     @Published var log: [String] = []
     @Published var alertTitle: String?
     @Published var alertMemo: String = ""
+    // 看板猫のひとこと（空なら吹き出しなし）
+    @Published var catLine: String = ""
 
     var interval: Double = 1.0
     var intensity: Float = 1.0
@@ -36,6 +38,7 @@ final class VibeEngine: ObservableObject {
     private var fireStart = Date()
     private var warned: Set<Int> = []
     private var seq: [DispatchWorkItem] = []
+    private var catReset: DispatchWorkItem?
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -166,15 +169,47 @@ final class VibeEngine: ObservableObject {
 
     func dismissAlert() {
         cancelSequence()
+        if phase == .firing && repeatEvery == 0 {
+            stop()
+        }
         alertTitle = nil
+        catSay("……起きたよ。仕方ない", for: 3)
+    }
+
+    // 看板猫：何か待っている間は寝ている
+    var catIdle: String {
+        holds.contains("timer") || holds.contains("schedule") ? "Zzz…" : ""
+    }
+
+    func catSay(_ text: String, for seconds: Double = 4) {
+        catReset?.cancel()
+        catLine = text
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.catLine = self.catIdle
+        }
+        catReset = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
     }
 
     // 無音を流し続けて、ロック中もアプリを止めないようにする（使う機能ごとに予約）
     func hold(_ key: String, _ on: Bool) {
+        let isNew = on && !holds.contains(key)
         if on {
             holds.insert(key)
         } else {
             holds.remove(key)
+        }
+        if isNew && (key == "timer" || key == "schedule") {
+            DispatchQueue.main.async {
+                self.catSay("後で起こしてくれ")
+            }
+        } else if !on {
+            DispatchQueue.main.async {
+                if self.catLine == "Zzz…" {
+                    self.catLine = self.catIdle
+                }
+            }
         }
         if holds.isEmpty {
             stopKeepAlive()
@@ -282,6 +317,9 @@ final class VibeEngine: ObservableObject {
         let active = UIApplication.shared.applicationState == .active
         if repeatEvery == 0 || cycles == 0 {
             addLog("時間です（\(active ? "画面表示中" : "裏・ロック中")）")
+        }
+        if repeatEvery == 0 {
+            showAlert("時間です", "")
         }
         pulsesLeft = maxPulses
         currentInterval = interval
