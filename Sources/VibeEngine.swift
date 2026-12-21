@@ -107,8 +107,57 @@ final class VibeEngine: ObservableObject {
         AudioServicesPlaySystemSound(SystemSoundID(lockSound))
     }
 
-    // 強さを指定して1回震える
+    // 知らせ方：0=振動だけ、1=振動＋光、2=光だけ（設定画面と共有）
+    var notifyMode: Int {
+        UserDefaults.standard.integer(forKey: "notifyMode")
+    }
+
+    // ライトの明るさ（0.1〜1.0）
+    var lightLevel: Float {
+        let v = UserDefaults.standard.double(forKey: "lightLevel")
+        return Float(v > 0 ? min(v, 1.0) : 0.5)
+    }
+
+    private var torchOff: DispatchWorkItem?
+
+    // ライトを少しの間だけ点ける
+    func flash(_ seconds: Double = 0.4) {
+        guard let d = AVCaptureDevice.default(for: .video), d.hasTorch else {
+            addLog("この端末はライトを使えません")
+            return
+        }
+        do {
+            try d.lockForConfiguration()
+            try d.setTorchModeOn(level: lightLevel)
+            d.unlockForConfiguration()
+        } catch {
+            addLog("ライトを点けられませんでした（\(UIApplication.shared.applicationState == .active ? "画面表示中" : "ロック中")）")
+            return
+        }
+        torchOff?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.lightOff()
+        }
+        torchOff = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    func lightOff() {
+        guard let d = AVCaptureDevice.default(for: .video), d.hasTorch, d.torchMode != .off else { return }
+        if (try? d.lockForConfiguration()) != nil {
+            d.torchMode = .off
+            d.unlockForConfiguration()
+        }
+    }
+
+    // 強さを指定して1回知らせる（設定に応じて振動・光）
     func pulseLevel(_ level: Int) {
+        if notifyMode != 0 {
+            flash(0.35)
+        }
+        if notifyMode == 2 {
+            return
+        }
         if UIApplication.shared.applicationState == .active && haptics != nil {
             let keep = intensity
             intensity = Theme.intensity(level)
@@ -143,6 +192,7 @@ final class VibeEngine: ObservableObject {
             item.cancel()
         }
         seq.removeAll()
+        lightOff()
     }
 
     // 振動で時刻を伝える：長い振動＝時（12時間）、短い振動＝15分単位
@@ -340,7 +390,12 @@ final class VibeEngine: ObservableObject {
     }
 
     private func pulse() {
-        if UIApplication.shared.applicationState == .active && haptics != nil {
+        if notifyMode != 0 {
+            flash(min(currentInterval * 0.6, 1.0))
+        }
+        if notifyMode == 2 {
+            // 光だけ
+        } else if UIApplication.shared.applicationState == .active && haptics != nil {
             playStrength(duration: min(currentInterval * 0.8, 2.0))
         } else {
             systemPulse()
@@ -368,6 +423,7 @@ final class VibeEngine: ObservableObject {
         countdown = nil
         pulser?.cancel()
         pulser = nil
+        lightOff()
         hold("timer", false)
         if phase != .idle && writeLog {
             addLog("停止")
