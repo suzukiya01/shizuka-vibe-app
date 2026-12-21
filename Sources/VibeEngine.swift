@@ -144,6 +144,15 @@ final class VibeEngine: ObservableObject {
         addLog("\(seconds)秒タイマー開始")
     }
 
+    // 位置情報などで、時間より前に知らせたいとき
+    func fireNow(reason: String) {
+        guard phase == .waiting else { return }
+        countdown?.cancel()
+        countdown = nil
+        addLog(reason)
+        fire()
+    }
+
     private func fire() {
         phase = .firing
         let active = UIApplication.shared.applicationState == .active
