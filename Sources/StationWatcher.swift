@@ -10,6 +10,9 @@ final class StationWatcher: NSObject, ObservableObject, CLLocationManagerDelegat
 
     var radius: Double = 1000
     var onArrive: (() -> Void)?
+    // 本番の前に、もっと遠い距離で弱く予告する
+    var onNear: (() -> Void)?
+    private var nearDone = false
 
     private var target: CLLocation?
     private let manager = CLLocationManager()
@@ -47,6 +50,7 @@ final class StationWatcher: NSObject, ObservableObject, CLLocationManagerDelegat
         manager.pausesLocationUpdatesAutomatically = false
         manager.showsBackgroundLocationIndicator = true
         manager.startUpdatingLocation()
+        nearDone = false
         watching = true
     }
 
@@ -63,6 +67,10 @@ final class StationWatcher: NSObject, ObservableObject, CLLocationManagerDelegat
             distanceText = String(format: "駅まであと%.1fkm", d / 1000)
         } else {
             distanceText = "駅まであと\(Int(d))m"
+        }
+        if !nearDone && d <= radius * 3 && d > radius {
+            nearDone = true
+            onNear?()
         }
         if d <= radius {
             stop()
