@@ -8,6 +8,7 @@ struct ClockView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 24) {
+                CatView(line: vibe.catLine, width: 150)
                 TimelineView(.animation) { ctx in
                     ClockFace(date: ctx.date)
                 }
@@ -27,7 +28,6 @@ struct ClockView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                CatView(line: vibe.catLine, width: 170)
                 Spacer()
             }
             .padding(.top, 24)
