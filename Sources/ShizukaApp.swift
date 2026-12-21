@@ -6,7 +6,13 @@ struct ShizukaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView().environmentObject(vibe)
+            TabView {
+                ContentView()
+                    .tabItem { Label("タイマー", systemImage: "timer") }
+                StationView()
+                    .tabItem { Label("降りる駅", systemImage: "tram") }
+            }
+            .environmentObject(vibe)
         }
     }
 }
