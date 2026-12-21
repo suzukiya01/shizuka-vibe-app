@@ -16,6 +16,7 @@ final class VibeEngine: ObservableObject {
     var interval: Double = 1.0
     var intensity: Float = 1.0
     var maxPulses: Int = 0
+    var lockSound: Int = 4095
 
     private var audioEngine: AVAudioEngine?
     private var countdown: DispatchSourceTimer?
@@ -83,9 +84,9 @@ final class VibeEngine: ObservableObject {
         }
     }
 
-    // ロック中でも使えるシステム振動（強さは固定）
+    // ロック中でも使えるシステム振動（4095=通常、1521/1520/1519=弱め）
     func systemPulse() {
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        AudioServicesPlaySystemSound(SystemSoundID(lockSound))
     }
 
     // 無音を流し続けて、ロック中もアプリを止めないようにする
