@@ -149,12 +149,20 @@ struct StationView: View {
         vibe.lockSound = lockSound
         vibe.interval = 1.0
         vibe.maxPulses = 0
+        vibe.repeatEvery = 0
+        // 二段構え：本番の2分前に弱く予告（時刻）
+        vibe.warnAt = [120]
         vibe.start(seconds: max(1, Int(target.timeIntervalSinceNow)))
         if useLocation {
             watcher.radius = radius
             let engine = vibe
             watcher.onArrive = {
                 engine.fireNow(reason: "駅に近づきました")
+            }
+            // 二段構え：本番の距離の3倍で弱く1回予告（位置）
+            watcher.onNear = {
+                engine.buzz(pulses: 1, level: 1520)
+                engine.addLog("もうすぐ降りる駅です（予告）")
             }
             watcher.search(station) { ok in
                 if ok {
