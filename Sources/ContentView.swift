@@ -14,6 +14,8 @@ struct ContentView: View {
     @AppStorage("repeatLevel") private var repeatLevel = 1519
     @AppStorage("warn5") private var warn5 = false
     @AppStorage("warn1") private var warn1 = false
+    @AppStorage("notifyMode") private var notifyMode = 0
+    @AppStorage("lightLevel") private var lightLevel = 0.5
 
     private let secOptions = [10, 30, 60, 180, 300, 600, 900, 1800, 3600]
     private let countOptions = [0, 5, 10, 30]
@@ -47,6 +49,27 @@ struct ContentView: View {
                             Text("止める").font(.title3.bold()).frame(maxWidth: .infinity)
                         }
                     }
+                }
+                Section {
+                    Picker("知らせ方", selection: $notifyMode) {
+                        Text("振動").tag(0)
+                        Text("振動＋光").tag(1)
+                        Text("光だけ").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    if notifyMode != 0 {
+                        VStack(alignment: .leading) {
+                            Text("光の明るさ \(Int(lightLevel * 100))%")
+                            Slider(value: $lightLevel, in: 0.1...1.0)
+                        }
+                        Button("光を試す") {
+                            vibe.flash(0.6)
+                        }
+                    }
+                } header: {
+                    Text("知らせ方")
+                } footer: {
+                    Text("光はカメラ横のライトを点滅させます。スケジュールや降りる駅の知らせにも同じ設定が使われます。")
                 }
                 Section("くり返し") {
                     Toggle("一定間隔でくり返す", isOn: $repeatOn)
