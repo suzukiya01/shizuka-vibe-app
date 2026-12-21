@@ -24,7 +24,7 @@ struct ShizukaApp: App {
             .environmentObject(store)
             .overlay {
                 if let t = vibe.alertTitle {
-                    AlertOverlay(title: t, memo: vibe.alertMemo) {
+                    WakeOverlay(title: t, memo: vibe.alertMemo) {
                         vibe.dismissAlert()
                     }
                     .transition(.opacity)
