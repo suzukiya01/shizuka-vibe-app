@@ -6,9 +6,11 @@ struct ContentView: View {
     @State private var interval = 1.0
     @State private var intensity = 1.0
     @State private var count = 0
+    @AppStorage("lockSound") private var lockSound = 4095
 
     private let secOptions = [10, 30, 60, 300, 600]
     private let countOptions = [0, 5, 10, 30]
+    private let lockOptions: [(Int, String)] = [(4095, "強（通常の振動）"), (1521, "中（トントントン）"), (1520, "弱（ポン）"), (1519, "最弱（コツ）")]
 
     var body: some View {
         NavigationStack {
@@ -63,7 +65,13 @@ struct ContentView: View {
                         apply()
                         vibe.playStrength()
                     }
+                    Picker("ロック中の強さ", selection: $lockSound) {
+                        ForEach(lockOptions, id: \.0) { o in
+                            Text(o.1).tag(o.0)
+                        }
+                    }
                     Button("ロック中と同じ振動を試す（1回）") {
+                        apply()
                         vibe.systemPulse()
                     }
                 }
@@ -102,6 +110,7 @@ struct ContentView: View {
         vibe.interval = interval
         vibe.intensity = Float(intensity)
         vibe.maxPulses = count
+        vibe.lockSound = lockSound
     }
 
     private func label(_ s: Int) -> String {
