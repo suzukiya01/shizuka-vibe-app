@@ -27,10 +27,16 @@ struct ClockView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                CatView(line: vibe.catLine, width: 170)
                 Spacer()
             }
             .padding(.top, 24)
             .navigationTitle("時計")
+            .onAppear {
+                if vibe.catLine.isEmpty {
+                    vibe.catLine = vibe.catIdle
+                }
+            }
         }
     }
 }
