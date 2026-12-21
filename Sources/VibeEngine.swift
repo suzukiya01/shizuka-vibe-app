@@ -12,6 +12,8 @@ final class VibeEngine: ObservableObject {
     @Published var phase: Phase = .idle
     @Published var remaining: Int = 0
     @Published var log: [String] = []
+    @Published var alertTitle: String?
+    @Published var alertMemo: String = ""
 
     var interval: Double = 1.0
     var intensity: Float = 1.0
@@ -19,8 +21,11 @@ final class VibeEngine: ObservableObject {
     var lockSound: Int = 4095
     // 0より大きいと、震え終わったらこの秒数後にまた震える（くり返しモード）
     var repeatEvery: Int = 0
+    // タイマーの予告振動（残り秒数）
+    var warnAt: [Int] = []
 
     private var audioEngine: AVAudioEngine?
+    private var holds: Set<String> = []
     private var countdown: DispatchSourceTimer?
     private var pulser: DispatchSourceTimer?
     private var endDate = Date()
@@ -29,6 +34,8 @@ final class VibeEngine: ObservableObject {
     private var currentInterval: Double = 1.0
     private var cycles = 0
     private var fireStart = Date()
+    private var warned: Set<Int> = []
+    private var seq: [DispatchWorkItem] = []
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -44,6 +51,9 @@ final class VibeEngine: ObservableObject {
         let line = "\(VibeEngine.fmt.string(from: Date())) \(s)"
         DispatchQueue.main.async {
             self.log.insert(line, at: 0)
+            if self.log.count > 100 {
+                self.log.removeLast()
+            }
         }
     }
 
@@ -94,7 +104,85 @@ final class VibeEngine: ObservableObject {
         AudioServicesPlaySystemSound(SystemSoundID(lockSound))
     }
 
-    // 無音を流し続けて、ロック中もアプリを止めないようにする
+    // 強さを指定して1回震える
+    func pulseLevel(_ level: Int) {
+        if UIApplication.shared.applicationState == .active && haptics != nil {
+            let keep = intensity
+            intensity = Theme.intensity(level)
+            playStrength(duration: 0.35)
+            intensity = keep
+        } else {
+            AudioServicesPlaySystemSound(SystemSoundID(level))
+        }
+    }
+
+    // （強さ, 次までの秒）の並びを順に鳴らす
+    func play(_ steps: [(Int, Double)]) {
+        cancelSequence()
+        var t: Double = 0
+        for step in steps {
+            let level = step.0
+            let item = DispatchWorkItem { [weak self] in
+                self?.pulseLevel(level)
+            }
+            seq.append(item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: item)
+            t += step.1
+        }
+    }
+
+    func buzz(pulses: Int, level: Int, gap: Double = 0.7) {
+        play(Array(repeating: (level, gap), count: max(1, pulses)))
+    }
+
+    func cancelSequence() {
+        for item in seq {
+            item.cancel()
+        }
+        seq.removeAll()
+    }
+
+    // 振動で時刻を伝える：長い振動＝時（12時間）、短い振動＝15分単位
+    func tellTime() {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        var h = (c.hour ?? 0) % 12
+        if h == 0 {
+            h = 12
+        }
+        let q = (c.minute ?? 0) / 15
+        var steps: [(Int, Double)] = Array(repeating: (4095, 0.8), count: h)
+        if q > 0 {
+            steps[steps.count - 1].1 = 1.6
+            steps += Array(repeating: (1520, 0.5), count: q)
+        }
+        play(steps)
+        addLog("時刻を振動で（\(h)時・\(q * 15)分台）")
+    }
+
+    func showAlert(_ title: String, _ memo: String) {
+        alertTitle = title
+        alertMemo = memo
+    }
+
+    func dismissAlert() {
+        cancelSequence()
+        alertTitle = nil
+    }
+
+    // 無音を流し続けて、ロック中もアプリを止めないようにする（使う機能ごとに予約）
+    func hold(_ key: String, _ on: Bool) {
+        if on {
+            holds.insert(key)
+        } else {
+            holds.remove(key)
+        }
+        if holds.isEmpty {
+            stopKeepAlive()
+        } else if audioEngine == nil {
+            startKeepAlive()
+        }
+    }
+
     private func startKeepAlive() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -126,11 +214,21 @@ final class VibeEngine: ObservableObject {
         }
     }
 
+    private func stopKeepAlive() {
+        if let e = audioEngine {
+            e.stop()
+            audioEngine = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    // ここからタイマー
     func start(seconds: Int) {
         stop(writeLog: false)
-        startKeepAlive()
+        hold("timer", true)
         phase = .waiting
         cycles = 0
+        warned = Set(warnAt.filter { $0 >= seconds })
         startCountdown(seconds)
         if repeatEvery > 0 {
             addLog("\(seconds)秒ごとのくり返し開始")
@@ -152,6 +250,13 @@ final class VibeEngine: ObservableObject {
             guard let self = self else { return }
             let r = Int(ceil(self.endDate.timeIntervalSinceNow))
             self.remaining = max(0, r)
+            if self.repeatEvery == 0 {
+                for w in self.warnAt where r <= w && r > 0 && !self.warned.contains(w) {
+                    self.warned.insert(w)
+                    self.buzz(pulses: w >= 300 ? 1 : 2, level: 1520)
+                    self.addLog("残り\(w / 60)分の予告")
+                }
+            }
             if r <= 0 {
                 self.countdown?.cancel()
                 self.countdown = nil
@@ -225,11 +330,7 @@ final class VibeEngine: ObservableObject {
         countdown = nil
         pulser?.cancel()
         pulser = nil
-        if let e = audioEngine {
-            e.stop()
-            audioEngine = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
+        hold("timer", false)
         if phase != .idle && writeLog {
             addLog("停止")
         }
