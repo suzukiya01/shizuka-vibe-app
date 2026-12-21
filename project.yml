@@ -18,10 +18,12 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: しずか試作
-        CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "2"
         UILaunchScreen: {}
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, location]
+        NSLocationWhenInUseUsageDescription: 降りる駅に近づいたことを振動で知らせるために位置情報を使います
+        NSLocationAlwaysAndWhenInUseUsageDescription: 降りる駅に近づいたことを振動で知らせるために位置情報を使います
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
