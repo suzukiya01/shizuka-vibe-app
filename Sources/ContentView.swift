@@ -29,6 +29,7 @@ struct ContentView: View {
                             .monospacedDigit()
                         Text(statusText)
                             .foregroundStyle(.secondary)
+                        CatView(line: vibe.catLine, width: 150)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
