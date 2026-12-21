@@ -24,12 +24,12 @@ struct ContentView: View {
             Form {
                 Section {
                     VStack(spacing: 8) {
+                        CatView(line: vibe.catLine, width: 150)
                         Text(timeText)
                             .font(.system(size: 64, weight: .medium, design: .rounded))
                             .monospacedDigit()
                         Text(statusText)
                             .foregroundStyle(.secondary)
-                        CatView(line: vibe.catLine, width: 150)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
