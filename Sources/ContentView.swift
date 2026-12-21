@@ -7,6 +7,11 @@ struct ContentView: View {
     @State private var intensity = 1.0
     @State private var count = 0
     @AppStorage("lockSound") private var lockSound = 4095
+    @AppStorage("repeatOn") private var repeatOn = false
+    @AppStorage("repeatMin") private var repeatMin = 5
+    @AppStorage("repeatSec") private var repeatSec = 0
+    @AppStorage("repeatPulses") private var repeatPulses = 2
+    @AppStorage("repeatLevel") private var repeatLevel = 1519
 
     private let secOptions = [10, 30, 60, 300, 600]
     private let countOptions = [0, 5, 10, 30]
@@ -28,7 +33,7 @@ struct ContentView: View {
                     if vibe.phase == .idle {
                         Button {
                             apply()
-                            vibe.start(seconds: seconds)
+                            vibe.start(seconds: repeatOn ? repeatTotal : seconds)
                         } label: {
                             Text("スタート").font(.title3.bold()).frame(maxWidth: .infinity)
                         }
@@ -40,39 +45,84 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section("タイマー") {
-                    Picker("待つ時間", selection: $seconds) {
-                        ForEach(secOptions, id: \.self) { s in
-                            Text(label(s)).tag(s)
+                Section("くり返し") {
+                    Toggle("一定間隔でくり返す", isOn: $repeatOn)
+                    if repeatOn {
+                        HStack(spacing: 0) {
+                            Picker("分", selection: $repeatMin) {
+                                ForEach(0..<61, id: \.self) { m in
+                                    Text("\(m)分").tag(m)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            Picker("秒", selection: $repeatSec) {
+                                ForEach(0..<60, id: \.self) { s in
+                                    Text("\(s)秒").tag(s)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                        }
+                        .frame(height: 150)
+                        Text("\(repeatText)ごとに震えます")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Picker("1回に震える回数", selection: $repeatPulses) {
+                            ForEach([1, 2, 3], id: \.self) { n in
+                                Text("\(n)回").tag(n)
+                            }
+                        }
+                        Picker("強さ", selection: $repeatLevel) {
+                            ForEach(lockOptions, id: \.0) { o in
+                                Text(o.1).tag(o.0)
+                            }
+                        }
+                        Button("この強さを試す") {
+                            vibe.lockSound = repeatLevel
+                            vibe.systemPulse()
                         }
                     }
                 }
-                Section("振動") {
-                    VStack(alignment: .leading) {
-                        Text("振動の間隔 \(String(format: "%.1f", interval))秒")
-                        Slider(value: $interval, in: 0.5...3.0, step: 0.5)
-                    }
-                    Picker("回数", selection: $count) {
-                        ForEach(countOptions, id: \.self) { c in
-                            Text(c == 0 ? "止めるまで" : "\(c)回").tag(c)
+                if !repeatOn {
+                    Section("タイマー") {
+                        Picker("待つ時間", selection: $seconds) {
+                            ForEach(secOptions, id: \.self) { s in
+                                Text(label(s)).tag(s)
+                            }
                         }
                     }
-                    VStack(alignment: .leading) {
-                        Text("強さ（画面表示中のみ） \(Int(intensity * 100))%")
-                        Slider(value: $intensity, in: 0.1...1.0)
-                    }
-                    Button("強さを試す") {
-                        apply()
-                        vibe.playStrength()
-                    }
-                    Picker("ロック中の強さ", selection: $lockSound) {
-                        ForEach(lockOptions, id: \.0) { o in
-                            Text(o.1).tag(o.0)
+                    Section("振動") {
+                        VStack(alignment: .leading) {
+                            Text("振動の間隔 \(String(format: "%.1f", interval))秒")
+                            Slider(value: $interval, in: 0.5...3.0, step: 0.5)
                         }
-                    }
-                    Button("ロック中と同じ振動を試す（1回）") {
-                        apply()
-                        vibe.systemPulse()
+                        Picker("回数", selection: $count) {
+                            ForEach(countOptions, id: \.self) { c in
+                                Text(c == 0 ? "止めるまで" : "\(c)回").tag(c)
+                            }
+                        }
+                        VStack(alignment: .leading) {
+                            Text("強さ（画面表示中のみ） \(Int(intensity * 100))%")
+                            Slider(value: $intensity, in: 0.1...1.0)
+                        }
+                        Button("強さを試す") {
+                            apply()
+                            vibe.playStrength()
+                        }
+                        Picker("ロック中の強さ", selection: $lockSound) {
+                            ForEach(lockOptions, id: \.0) { o in
+                                Text(o.1).tag(o.0)
+                            }
+                        }
+                        Button("ロック中と同じ振動を試す（1回）") {
+                            apply()
+                            vibe.systemPulse()
+                        }
                     }
                 }
                 Section("記録") {
@@ -90,27 +140,56 @@ struct ContentView: View {
         }
     }
 
+    private var repeatTotal: Int {
+        max(1, repeatMin * 60 + repeatSec)
+    }
+
+    private var repeatText: String {
+        let t = repeatTotal
+        if t < 60 { return "\(t)秒" }
+        if t % 60 == 0 { return "\(t / 60)分" }
+        return "\(t / 60)分\(t % 60)秒"
+    }
+
     private var timeText: String {
         switch vibe.phase {
-        case .idle: return mmss(seconds)
+        case .idle: return mmss(repeatOn ? repeatTotal : seconds)
         case .waiting: return mmss(vibe.remaining)
-        case .firing: return "時間です"
+        case .firing: return repeatOn ? "ブル" : "時間です"
         }
     }
 
     private var statusText: String {
         switch vibe.phase {
         case .idle: return "待機していません"
-        case .waiting: return "待機中（ロックしてOK）"
+        case .waiting: return repeatOn ? "くり返し中（ロックしてOK）" : "待機中（ロックしてOK）"
         case .firing: return "振動中"
         }
     }
 
     private func apply() {
-        vibe.interval = interval
-        vibe.intensity = Float(intensity)
-        vibe.maxPulses = count
-        vibe.lockSound = lockSound
+        if repeatOn {
+            vibe.interval = 0.7
+            vibe.maxPulses = repeatPulses
+            vibe.lockSound = repeatLevel
+            vibe.intensity = levelIntensity(repeatLevel)
+            vibe.repeatEvery = repeatTotal
+        } else {
+            vibe.interval = interval
+            vibe.intensity = Float(intensity)
+            vibe.maxPulses = count
+            vibe.lockSound = lockSound
+            vibe.repeatEvery = 0
+        }
+    }
+
+    private func levelIntensity(_ level: Int) -> Float {
+        switch level {
+        case 4095: return 1.0
+        case 1521: return 0.7
+        case 1520: return 0.45
+        default: return 0.25
+        }
     }
 
     private func label(_ s: Int) -> String {
