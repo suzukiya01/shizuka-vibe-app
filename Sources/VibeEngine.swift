@@ -17,10 +17,8 @@ final class VibeEngine: ObservableObject {
     var intensity: Float = 1.0
     var maxPulses: Int = 0
     var lockSound: Int = 4095
-    // だんだん短くする（加速）設定
-    var accel: Bool = UserDefaults.standard.bool(forKey: "accel")
-    var accelStep: Double = UserDefaults.standard.object(forKey: "accelStep") as? Double ?? 0.5
-    var minInterval: Double = UserDefaults.standard.object(forKey: "minInterval") as? Double ?? 0.5
+    // 0より大きいと、震え終わったらこの秒数後にまた震える（くり返しモード）
+    var repeatEvery: Int = 0
 
     private var audioEngine: AVAudioEngine?
     private var countdown: DispatchSourceTimer?
@@ -29,6 +27,8 @@ final class VibeEngine: ObservableObject {
     private var haptics: CHHapticEngine?
     private var pulsesLeft = 0
     private var currentInterval: Double = 1.0
+    private var cycles = 0
+    private var fireStart = Date()
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -129,11 +129,25 @@ final class VibeEngine: ObservableObject {
     func start(seconds: Int) {
         stop(writeLog: false)
         startKeepAlive()
-        endDate = Date().addingTimeInterval(Double(seconds))
-        remaining = seconds
         phase = .waiting
+        cycles = 0
+        startCountdown(seconds)
+        if repeatEvery > 0 {
+            addLog("\(seconds)秒ごとのくり返し開始")
+        } else {
+            addLog("\(seconds)秒タイマー開始")
+        }
+    }
+
+    private func startCountdown(_ seconds: Int) {
+        startCountdown(until: Date().addingTimeInterval(Double(seconds)))
+    }
+
+    private func startCountdown(until date: Date) {
+        endDate = date
+        remaining = max(0, Int(ceil(date.timeIntervalSinceNow)))
         let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now(), repeating: 0.25)
+        t.schedule(deadline: .now(), repeating: 0.1)
         t.setEventHandler { [weak self] in
             guard let self = self else { return }
             let r = Int(ceil(self.endDate.timeIntervalSinceNow))
@@ -146,7 +160,6 @@ final class VibeEngine: ObservableObject {
         }
         t.resume()
         countdown = t
-        addLog("\(seconds)秒タイマー開始")
     }
 
     // 位置情報などで、時間より前に知らせたいとき
@@ -160,8 +173,11 @@ final class VibeEngine: ObservableObject {
 
     private func fire() {
         phase = .firing
+        fireStart = Date()
         let active = UIApplication.shared.applicationState == .active
-        addLog("時間です（\(active ? "画面表示中" : "裏・ロック中")）")
+        if repeatEvery == 0 || cycles == 0 {
+            addLog("時間です（\(active ? "画面表示中" : "裏・ロック中")）")
+        }
         pulsesLeft = maxPulses
         currentInterval = interval
         let p = DispatchSource.makeTimerSource(queue: .main)
@@ -173,13 +189,10 @@ final class VibeEngine: ObservableObject {
         pulser = p
     }
 
-    // 1回震えて、次の振動を予約する（加速ありなら間隔を縮める）
+    // 1回震えて、次の振動を予約する
     private func step() {
         pulse()
         guard phase == .firing, let p = pulser else { return }
-        if accel {
-            currentInterval = max(minInterval, currentInterval - accelStep)
-        }
         p.schedule(deadline: .now() + currentInterval)
     }
 
@@ -192,7 +205,17 @@ final class VibeEngine: ObservableObject {
         if maxPulses > 0 {
             pulsesLeft -= 1
             if pulsesLeft <= 0 {
-                stop(writeLog: true)
+                if repeatEvery > 0 {
+                    // くり返しモード：静かに待って、また震える
+                    pulser?.cancel()
+                    pulser = nil
+                    cycles += 1
+                    phase = .waiting
+                    // 震え始めから数えて、次の間隔で震える
+                    startCountdown(until: fireStart.addingTimeInterval(Double(repeatEvery)))
+                } else {
+                    stop(writeLog: true)
+                }
             }
         }
     }
