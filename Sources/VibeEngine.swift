@@ -39,6 +39,7 @@ final class VibeEngine: ObservableObject {
     private var warned: Set<Int> = []
     private var seq: [DispatchWorkItem] = []
     private var catReset: DispatchWorkItem?
+    private var autoStopItem: DispatchWorkItem?
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -120,8 +121,18 @@ final class VibeEngine: ObservableObject {
 
     private var torchOff: DispatchWorkItem?
 
+    // 夜（22時〜翌7時）は光らせない設定
+    private var nightQuiet: Bool {
+        guard UserDefaults.standard.bool(forKey: "lightNightOff") else { return false }
+        let h = Calendar.current.component(.hour, from: Date())
+        return h >= 22 || h < 7
+    }
+
     // ライトを少しの間だけ点ける
     func flash(_ seconds: Double = 0.4) {
+        if nightQuiet {
+            return
+        }
         guard let d = AVCaptureDevice.default(for: .video), d.hasTorch else {
             addLog("この端末はライトを使えません")
             return
@@ -193,6 +204,21 @@ final class VibeEngine: ObservableObject {
         }
         seq.removeAll()
         lightOff()
+    }
+
+    // 知らせのテスト：指定秒数後に、今の設定で3回知らせる（ロック中の確認用）
+    func test(after seconds: Double = 10) {
+        hold("test", true)
+        addLog("\(Int(seconds))秒後にテストします。画面をロックしてください")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self = self else { return }
+            let active = UIApplication.shared.applicationState == .active
+            self.addLog("テスト（\(active ? "画面表示中" : "ロック中")）")
+            self.buzz(pulses: 3, level: self.lockSound, gap: 1.0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                self.hold("test", false)
+            }
+                                                                  }
     }
 
     // 振動で時刻を伝える：長い振動＝時（12時間）、短い振動＝15分単位
@@ -373,6 +399,20 @@ final class VibeEngine: ObservableObject {
         }
         pulsesLeft = maxPulses
         currentInterval = interval
+        // 止め忘れ防止：止めるまで続く設定のとき、決めた時間で自動的に止める
+        let limit = UserDefaults.standard.integer(forKey: "autoStop")
+        autoStopItem?.cancel()
+        if maxPulses == 0 && repeatEvery == 0 && limit > 0 {
+            let item = DispatchWorkItem { [weak self] in
+                guard let self = self, self.phase == .firing else { return }
+                self.stop(writeLog: false)
+                self.addLog("\(limit / 60)分たったので自動で止めました")
+                self.alertTitle = nil
+                self.catSay("……勝手に止めといた", for: 6)
+            }
+            autoStopItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(limit), execute: item)
+        }
         let p = DispatchSource.makeTimerSource(queue: .main)
         p.setEventHandler { [weak self] in
             self?.step()
@@ -423,6 +463,8 @@ final class VibeEngine: ObservableObject {
         countdown = nil
         pulser?.cancel()
         pulser = nil
+        autoStopItem?.cancel()
+        autoStopItem = nil
         lightOff()
         hold("timer", false)
         if phase != .idle && writeLog {
