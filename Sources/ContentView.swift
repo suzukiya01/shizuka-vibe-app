@@ -16,6 +16,8 @@ struct ContentView: View {
     @AppStorage("warn1") private var warn1 = false
     @AppStorage("notifyMode") private var notifyMode = 0
     @AppStorage("lightLevel") private var lightLevel = 0.5
+    @AppStorage("lightNightOff") private var lightNightOff = false
+    @AppStorage("autoStop") private var autoStop = 0
 
     private let secOptions = [10, 30, 60, 180, 300, 600, 900, 1800, 3600]
     private let countOptions = [0, 5, 10, 30]
@@ -65,11 +67,21 @@ struct ContentView: View {
                         Button("光を試す") {
                             vibe.flash(0.6)
                         }
+                        Toggle("夜（22時〜7時）は光らせない", isOn: $lightNightOff)
+                    }
+                    Picker("止め忘れたら自動で止める", selection: $autoStop) {
+                        Text("止めない").tag(0)
+                        Text("1分後").tag(60)
+                        Text("3分後").tag(180)
+                        Text("5分後").tag(300)
+                    }
+                    Button("10秒後に今の設定でテスト") {
+                        vibe.test(after: 10)
                     }
                 } header: {
                     Text("知らせ方")
                 } footer: {
-                    Text("光はカメラ横のライトを点滅させます。スケジュールや降りる駅の知らせにも同じ設定が使われます。")
+                    Text("光はカメラ横のライトを点滅させます。スケジュールや降りる駅の知らせにも同じ設定が使われます。テストを押したら画面をロックして、ロック中の動きを確かめてください。")
                 }
                 Section("くり返し") {
                     Toggle("一定間隔でくり返す", isOn: $repeatOn)
