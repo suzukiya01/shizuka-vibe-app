@@ -6,12 +6,12 @@ struct ContentView: View {
     @State private var interval = 1.0
     @State private var intensity = 1.0
     @State private var count = 0
-    @AppStorage("lockSound") private var lockSound = 4095
+    @AppStorage("lockSound") private var lockSound = 9999
     @AppStorage("repeatOn") private var repeatOn = false
     @AppStorage("repeatMin") private var repeatMin = 5
     @AppStorage("repeatSec") private var repeatSec = 0
     @AppStorage("repeatPulses") private var repeatPulses = 2
-    @AppStorage("repeatLevel") private var repeatLevel = 1519
+    @AppStorage("repeatLevel") private var repeatLevel = 9999
     @AppStorage("warn5") private var warn5 = false
     @AppStorage("warn1") private var warn1 = false
     @AppStorage("notifyMode") private var notifyMode = 0
@@ -21,7 +21,7 @@ struct ContentView: View {
 
     private let secOptions = [10, 30, 60, 180, 300, 600, 900, 1800, 3600]
     private let countOptions = [0, 5, 10, 30]
-    private let lockOptions: [(Int, String)] = [(4095, "強（通常の振動）"), (1521, "中（トントントン）"), (1520, "弱（ポン）"), (1519, "最弱（コツ）")]
+    private let lockOptions: [(Int, String)] = [(9999, "最強（強を2回つなげる）"), (4095, "強（通常の振動）"), (1521, "中（トントントン）"), (1520, "弱（ポン）"), (1519, "最弱（コツ）")]
 
     var body: some View {
         NavigationStack {
@@ -227,7 +227,7 @@ struct ContentView: View {
 
     private func levelIntensity(_ level: Int) -> Float {
         switch level {
-        case 4095: return 1.0
+        case 9999, 4095: return 1.0
         case 1521: return 0.7
         case 1520: return 0.45
         default: return 0.25
