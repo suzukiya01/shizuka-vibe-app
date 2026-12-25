@@ -7,7 +7,7 @@ struct Slot: Codable, Identifiable {
     var hour = 9
     var minute = 0
     var pulses = 2
-    var level = 1519
+    var level = 9999
     var memo = ""
     var lastFired = ""
 }
