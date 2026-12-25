@@ -5,7 +5,7 @@ import CoreHaptics
 import UIKit
 
 enum Phase {
-    case idle, waiting, firing
+    case idle, waiting, paused, firing
 }
 
 final class VibeEngine: ObservableObject {
@@ -244,6 +244,71 @@ final class VibeEngine: ObservableObject {
                                                                   }
     }
 
+    // 自分で作ったリズム（タップの間隔、秒）
+    var rhythm: [Double] {
+        (UserDefaults.standard.array(forKey: "rhythm") as? [Double]) ?? []
+    }
+
+    var useRhythm: Bool {
+        UserDefaults.standard.bool(forKey: "useRhythm") && !rhythm.isEmpty
+    }
+
+    private func rhythmSteps() -> [(Int, Double)] {
+        let gaps = rhythm
+        var steps: [(Int, Double)] = []
+        for i in 0...gaps.count {
+            steps.append((lockSound, i < gaps.count ? gaps[i] : 0))
+        }
+        return steps
+    }
+
+    func playRhythm() {
+        guard !rhythm.isEmpty else { return }
+        play(rhythmSteps())
+    }
+
+    // 一時停止・再開・延長
+    func pause() {
+        guard phase == .waiting else { return }
+        countdown?.cancel()
+        countdown = nil
+        remaining = max(1, Int(ceil(endDate.timeIntervalSinceNow)))
+        phase = .paused
+        addLog("一時停止（残り\(remaining)秒）")
+    }
+
+    func resume() {
+        guard phase == .paused else { return }
+        phase = .waiting
+        startCountdown(remaining)
+        addLog("再開")
+    }
+
+    func extend(_ seconds: Int) {
+        switch phase {
+        case .waiting:
+            countdown?.cancel()
+            countdown = nil
+            warned = warned.filter { $0 > remaining + seconds }
+            startCountdown(until: endDate.addingTimeInterval(Double(seconds)))
+        case .paused:
+            remaining += seconds
+        case .firing:
+            // 鳴っている時の「+1分」は、もう少しだけ寝かせる
+            pulser?.cancel()
+            pulser = nil
+            autoStopItem?.cancel()
+            cancelSequence()
+            alertTitle = nil
+            phase = .waiting
+            startCountdown(seconds)
+            catSay("……\(seconds / 60)分だけだぞ", for: 4)
+        case .idle:
+            return
+        }
+        addLog("\(seconds / 60)分延長")
+    }
+
     // 振動で時刻を伝える：長い振動＝時（12時間）、短い振動＝15分単位
     func tellTime() {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
@@ -453,10 +518,16 @@ final class VibeEngine: ObservableObject {
     }
 
     private func pulse() {
-        if notifyMode != 0 {
+        if useRhythm && notifyMode != 2 {
+            // 自分で作ったリズムで1セット鳴らし、終わってから次のセット
+            playRhythm()
+            currentInterval = max(interval, rhythm.reduce(0, +) + 1.0)
+        } else if notifyMode != 0 {
             flash(min(currentInterval * 0.6, 1.0))
         }
-        if notifyMode == 2 {
+        if useRhythm && notifyMode != 2 {
+            // リズムで鳴らし済み
+        } else if notifyMode == 2 {
             // 光だけ
         } else if UIApplication.shared.applicationState == .active && haptics != nil {
             playStrength(duration: min(currentInterval * 0.8, 2.0))
