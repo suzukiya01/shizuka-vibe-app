@@ -49,6 +49,17 @@ final class VibeEngine: ObservableObject {
 
     init() {
         prepareHaptics()
+        // v0.7：基本の振動を大きく。ロック中とくり返しの強さを一度だけ「最強」に切り替える
+        let d = UserDefaults.standard
+        if !d.bool(forKey: "v07strong") {
+            d.set(9999, forKey: "lockSound")
+            d.set(9999, forKey: "repeatLevel")
+            d.set(true, forKey: "v07strong")
+        }
+        let saved = d.integer(forKey: "lockSound")
+        if saved != 0 {
+            lockSound = saved
+        }
     }
 
     func addLog(_ s: String) {
@@ -105,7 +116,19 @@ final class VibeEngine: ObservableObject {
 
     // ロック中でも使えるシステム振動（4095=通常、1521/1520/1519=弱め）
     func systemPulse() {
-        AudioServicesPlaySystemSound(SystemSoundID(lockSound))
+        playSystem(lockSound)
+    }
+
+    // システム振動を鳴らす。9999（最強）は「強」を2回つなげる
+    func playSystem(_ level: Int) {
+        if level == 9999 {
+            AudioServicesPlaySystemSound(SystemSoundID(4095))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                AudioServicesPlaySystemSound(SystemSoundID(4095))
+            }
+        } else {
+            AudioServicesPlaySystemSound(SystemSoundID(level))
+        }
     }
 
     // 知らせ方：0=振動だけ、1=振動＋光、2=光だけ（設定画面と共有）
@@ -172,10 +195,10 @@ final class VibeEngine: ObservableObject {
         if UIApplication.shared.applicationState == .active && haptics != nil {
             let keep = intensity
             intensity = Theme.intensity(level)
-            playStrength(duration: 0.35)
+            playStrength(duration: level == 9999 ? 0.8 : 0.35)
             intensity = keep
         } else {
-            AudioServicesPlaySystemSound(SystemSoundID(level))
+            playSystem(level)
         }
     }
 
