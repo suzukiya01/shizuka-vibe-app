@@ -7,11 +7,12 @@ enum Theme {
     static let track = Color.primary.opacity(0.1)
 
     // 振動の強さ（ロック中はiOSのシステム振動、画面表示中は強さを数値で再現）
-    static let levels: [(Int, String)] = [(4095, "強"), (1521, "中"), (1520, "弱"), (1519, "最弱")]
+    // 9999＝最強：iOSの「強」を間を空けず2回つなげて、長く大きく震わせる
+    static let levels: [(Int, String)] = [(9999, "最強"), (4095, "強"), (1521, "中"), (1520, "弱"), (1519, "最弱")]
 
     static func intensity(_ level: Int) -> Float {
         switch level {
-        case 4095: return 1.0
+        case 9999, 4095: return 1.0
         case 1521: return 0.7
         case 1520: return 0.45
         default: return 0.25
