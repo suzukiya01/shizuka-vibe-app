@@ -18,8 +18,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: しずか時計
-        CFBundleShortVersionString: "0.6"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "0.7"
+        CFBundleVersion: "7"
         UILaunchScreen: {}
         UIBackgroundModes: [audio, location]
         NSLocationWhenInUseUsageDescription: 降りる駅に近づいたことを振動で知らせるために位置情報を使います
