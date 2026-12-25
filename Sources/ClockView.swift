@@ -4,6 +4,7 @@ import SwiftUI
 struct ClockView: View {
     @EnvironmentObject var vibe: VibeEngine
     @EnvironmentObject var store: ScheduleStore
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -31,6 +32,20 @@ struct ClockView: View {
             }
             .padding(.top, 24)
             .navigationTitle("時計")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("設定")
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+                    .environmentObject(vibe)
+            }
             .onAppear {
                 if vibe.catLine.isEmpty {
                     vibe.catLine = vibe.catIdle
