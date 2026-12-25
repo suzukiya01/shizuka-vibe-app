@@ -13,15 +13,18 @@ targets:
   ShizukaVibe:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Shared]
+    dependencies:
+      - target: ShizukaWidget
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: しずか時計
-        CFBundleShortVersionString: "0.9"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "10"
         UILaunchScreen: {}
         UIBackgroundModes: [audio, location]
+        NSSupportsLiveActivities: true
         NSLocationWhenInUseUsageDescription: 降りる駅に近づいたことを振動で知らせるために位置情報を使います
         NSLocationAlwaysAndWhenInUseUsageDescription: 降りる駅に近づいたことを振動で知らせるために位置情報を使います
         NSCameraUsageDescription: 知らせのためにカメラ横のライトを点滅させます
@@ -29,5 +32,22 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.suzukiya01.shizukavibe
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: "NO"
+  ShizukaWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: しずか時計
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "10"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.suzukiya01.shizukavibe.widget
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: "NO"
