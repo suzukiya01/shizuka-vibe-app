@@ -1,4 +1,5 @@
 import Foundation
+import ActivityKit
 import AVFoundation
 import AudioToolbox
 import CoreHaptics
@@ -40,6 +41,7 @@ final class VibeEngine: ObservableObject {
     private var seq: [DispatchWorkItem] = []
     private var catReset: DispatchWorkItem?
     private var autoStopItem: DispatchWorkItem?
+    private var activity: Activity<TimerAttributes>?
 
     private static let fmt: DateFormatter = {
         let f = DateFormatter()
@@ -59,6 +61,11 @@ final class VibeEngine: ObservableObject {
         let saved = d.integer(forKey: "lockSound")
         if saved != 0 {
             lockSound = saved
+        }
+        // ロック画面・ダイナミックアイランドの「止める」
+        NotificationCenter.default.addObserver(forName: Notification.Name("shizukaStop"), object: nil, queue: .main) { [weak self] _ in
+            self?.stop()
+            self?.alertTitle = nil
         }
     }
 
@@ -267,6 +274,32 @@ final class VibeEngine: ObservableObject {
         play(rhythmSteps())
     }
 
+    // ロック画面・ダイナミックアイランドに残り時間を出す
+    func updateActivity(firing: Bool = false) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let state = TimerAttributes.ContentState(endDate: endDate, paused: phase == .paused, remaining: remaining, firing: firing)
+        let content = ActivityContent(state: state, staleDate: nil)
+        if let a = activity {
+            Task {
+                await a.update(content)
+            }
+        } else {
+            do {
+                activity = try Activity.request(attributes: TimerAttributes(title: repeatEvery > 0 ? "くり返し" : "タイマー"), content: content, pushType: nil)
+            } catch {
+                addLog("ロック画面に表示できませんでした")
+            }
+        }
+    }
+
+    func endActivity() {
+        guard let a = activity else { return }
+        activity = nil
+        Task {
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
     // 一時停止・再開・延長
     func pause() {
         guard phase == .waiting else { return }
@@ -274,6 +307,7 @@ final class VibeEngine: ObservableObject {
         countdown = nil
         remaining = max(1, Int(ceil(endDate.timeIntervalSinceNow)))
         phase = .paused
+        updateActivity()
         addLog("一時停止（残り\(remaining)秒）")
     }
 
@@ -281,6 +315,7 @@ final class VibeEngine: ObservableObject {
         guard phase == .paused else { return }
         phase = .waiting
         startCountdown(remaining)
+        updateActivity()
         addLog("再開")
     }
 
@@ -306,6 +341,7 @@ final class VibeEngine: ObservableObject {
         case .idle:
             return
         }
+        updateActivity()
         addLog("\(seconds / 60)分延長")
     }
 
@@ -429,6 +465,7 @@ final class VibeEngine: ObservableObject {
         cycles = 0
         warned = Set(warnAt.filter { $0 >= seconds })
         startCountdown(seconds)
+        updateActivity()
         if repeatEvery > 0 {
             addLog("\(seconds)秒ごとのくり返し開始")
         } else {
@@ -484,6 +521,7 @@ final class VibeEngine: ObservableObject {
         }
         if repeatEvery == 0 {
             showAlert("時間です", "")
+            updateActivity(firing: true)
         }
         pulsesLeft = maxPulses
         currentInterval = interval
@@ -545,6 +583,7 @@ final class VibeEngine: ObservableObject {
                     phase = .waiting
                     // 震え始めから数えて、次の間隔で震える
                     startCountdown(until: fireStart.addingTimeInterval(Double(repeatEvery)))
+                    updateActivity()
                 } else {
                     stop(writeLog: true)
                 }
@@ -560,6 +599,7 @@ final class VibeEngine: ObservableObject {
         autoStopItem?.cancel()
         autoStopItem = nil
         lightOff()
+        endActivity()
         hold("timer", false)
         if phase != .idle && writeLog {
             addLog("停止")
