@@ -2,7 +2,9 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var vibe: VibeEngine
-    @State private var seconds = 30
+    @AppStorage("timerH") private var timerH = 0
+    @AppStorage("timerM") private var timerM = 5
+    @AppStorage("timerS") private var timerS = 0
     @State private var interval = 1.0
     @State private var intensity = 1.0
     @State private var count = 0
@@ -128,9 +130,48 @@ struct ContentView: View {
                 }
                 if !repeatOn {
                     Section("タイマー") {
-                        Picker("待つ時間", selection: $seconds) {
-                            ForEach(secOptions, id: \.self) { s in
-                                Text(label(s)).tag(s)
+                        // 1秒単位で合わせられるダイヤル（時・分・秒）
+                        HStack(spacing: 0) {
+                            Picker("時間", selection: $timerH) {
+                                ForEach(0..<13, id: \.self) { h in
+                                    Text("\(h)時間").tag(h)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            Picker("分", selection: $timerM) {
+                                ForEach(0..<60, id: \.self) { m in
+                                    Text("\(m)分").tag(m)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            Picker("秒", selection: $timerS) {
+                                ForEach(0..<60, id: \.self) { s in
+                                    Text("\(s)秒").tag(s)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                        }
+                        .frame(height: 150)
+                        // よく使う時間はワンタップで
+                        HStack(spacing: 8) {
+                            ForEach([1, 3, 5, 10, 30], id: \.self) { m in
+                                Button("\(m)分") {
+                                    timerH = 0
+                                    timerM = m
+                                    timerS = 0
+                                }
+                                .buttonStyle(.bordered)
+                                .font(.footnote)
+                                .frame(maxWidth: .infinity)
                             }
                         }
                         Toggle("残り5分で予告（1回）", isOn: $warn5)
@@ -178,6 +219,10 @@ struct ContentView: View {
             }
             .navigationTitle("タイマー")
         }
+    }
+
+    private var seconds: Int {
+        max(1, timerH * 3600 + timerM * 60 + timerS)
     }
 
     private var repeatTotal: Int {
@@ -239,6 +284,9 @@ struct ContentView: View {
     }
 
     private func mmss(_ s: Int) -> String {
-        String(format: "%02d:%02d", s / 60, s % 60)
+        if s >= 3600 {
+            return String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+        }
+        return String(format: "%02d:%02d", s / 60, s % 60)
     }
 }
